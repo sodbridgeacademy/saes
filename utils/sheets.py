@@ -53,11 +53,11 @@ def get_sheets():
         "staff_invitations": sheet.worksheet("staff_invitations"),
         "schools": sheet.worksheet("schools"),
         "auth_sessions": sheet.worksheet("auth_sessions"),
+        "learning_content": sheet.worksheet("learning_content"),
+        "learning_assignments": sheet.worksheet("learning_assignments"),
+        "lesson_progress": sheet.worksheet("lesson_progress"),
 
     }
-
-
-
 
 
 

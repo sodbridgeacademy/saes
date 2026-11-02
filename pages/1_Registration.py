@@ -400,6 +400,8 @@ if submit:
                         "school": school,
                         "cohort": cohort,
                         "status": "active",
+                        "programme_type": "Foundations",
+                        "category": "Audit",
                         "created_at": created_at,
                         "student_source": student_source,
                     }

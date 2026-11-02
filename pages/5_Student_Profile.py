@@ -112,6 +112,7 @@ programme_type = format_label(
     student["programme_type"],
     default="Not recorded",
 )
+student_category = format_label(student["category"])
 
 school = display_value(student["school"])
 cohort = display_value(student["cohort"])
@@ -128,10 +129,11 @@ col1.metric("Student ID", display_value(student["student_id"]))
 col2.metric("School", school)
 col3.metric("Cohort", cohort)
 
-col4, col5 = st.columns(2)
+col4, col5, col6 = st.columns(3)
 
 col4.metric("Student Status", student_status)
 col5.metric("Programme Type", programme_type)
+col6.metric("Student Category", student_category)
 
 
 # Account Logout section

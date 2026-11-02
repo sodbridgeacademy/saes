@@ -512,12 +512,6 @@ with st.form("create_staff_invitation"):
     )
 
 
-    submitted = st.form_submit_button(
-        "Generate and Email Invitation",
-        use_container_width=True,
-    )
-
-
 if submitted:
     email = normalise_email(invited_email_input)
 
@@ -747,7 +741,7 @@ if new_invitation:
 
     st.write(f"**Email:** {new_invitation['email']}")
     st.write(f"**Assigned role:** {new_invitation['role']}")
-        if new_invitation.get("school_name"):
+    if new_invitation.get("school_name"):
         st.write(
             f"**Assigned school:** "
             f"{new_invitation['school_name']}"
