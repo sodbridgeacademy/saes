@@ -392,7 +392,7 @@ if submit:
     class_event_types = {
         "DAT",
         "DEV",
-        "DSN",
+        "DES",
         "CYB",
     }
 

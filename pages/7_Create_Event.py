@@ -594,7 +594,8 @@ if events.empty:
 
 
 events = events.copy()
-events["event_id"] = events["event_id"].astype(str).str.strip()
+# events["event_id"] = events["event_id"].astype(str).str.strip()
+events["event_id"] = events["event_id"].map(normalize)
 
 event_options = {}
 
@@ -647,10 +648,11 @@ current_status = normalize(
     selected_event.get("status", "")
 ) or "Not set"
 
+
 st.write(f"**Event:** {selected_event.get('event_name', '')}")
 st.write(f"**Event ID:** {selected_id}")
-st.write(f"**Event Type:** {selected_event.get('event_type', '')}")
-st.write(f"**School:** {selected_event.get('school', '')}")
+st.write(f"**Event Type:** {normalize(selected_event.get('type', '')) or 'Not set'}")
+st.write(f"**School:** {normalize(selected_event.get('school', '')) or 'Not set'}")
 st.write(f"**Current status:** {current_status}")
 
 with st.form("configure_event"):
