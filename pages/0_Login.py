@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 ROLE_DESTINATIONS = {
     "student": "pages/5_Student_Profile.py",
-    "instructor": "pages/Staff_Profile.py",
+    "instructor": "pages/11_Staff_Profile.py",
     "admin": "pages/8_Admin.py",
 }
 
@@ -298,10 +298,6 @@ mode = st.radio(
 )
 
 
-# old hash: scrypt$16384$8$1$17e3de4665a8c1da6c5d77539cef76a3$ec530646240af77f8ab9255b2514272d6b3ade9bef04a4a73f07127c91271e7f
-# new hash:  
-
-
 # ==================================================
 # LOGIN
 # ==================================================
@@ -443,7 +439,7 @@ if mode == "Log In":
                 # 4. Link instructor profile
                 # ------------------------------------------
 
-                elif role == "instructor":
+                elif role in ("instructor", "admin"):
 
                     sheets = get_sheets()
                     staff_sheet = sheets["staff"]
@@ -533,7 +529,6 @@ if mode == "Log In":
                     "Login is temporarily unavailable. "
                     "Please try again later or contact the admin."
                 )
-
 
 
 # ==================================================

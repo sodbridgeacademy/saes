@@ -105,7 +105,7 @@ try:
 
     student_id = clean(student.get("student_id"))
     student_name = clean(student.get("name"))
-    school_id = clean(student.get("school"))
+    school_id = clean(student.get("school_id"))
     programme_type = clean(student.get("programme_type"))
     cohort_code = clean(student.get("cohort"))
 
@@ -134,22 +134,16 @@ except Exception:
     st.stop()
 
 
+
 # ==================================================
-# LOAD LEARNING CONTENT AND ASSIGNMENTS
+# LOAD LEARNING CONTENT AND PROGRESS
 # ==================================================
 
 try:
     content_sheet = sheets["learning_content"]
-    learning_assignments_sheet = sheets["learning_assignments"]
 
     content_records = content_sheet.get_all_records(
         default_blank=""
-    )
-
-    learning_assignment_records = (
-        learning_assignments_sheet.get_all_records(
-            default_blank=""
-        )
     )
 
     progress_sheet = sheets["lesson_progress"]
@@ -176,54 +170,30 @@ except Exception:
 # MATCH STUDENT TO ASSIGNED CONTENT
 # ==================================================
 
-content_by_id = {
-    clean(item.get("content_id")): item
-    for item in content_records
-    if clean(item.get("content_id"))
-}
-
 today = date.today()
 accessible_lessons = []
 
-for assignment in learning_assignment_records:
+for lesson in content_records:
 
-    if not is_true(assignment.get("is_active")):
-        continue
-
-    # Match the student's school.
-    if normalise(assignment.get("school_id")) != normalise(school_id):
+    # Match the student's school using the school ID.
+    if normalise(lesson.get("school_id")) != normalise(school_id):
         continue
 
     # Match the student's programme.
-    if normalise(assignment.get("programme_type")) != normalise(
+    if normalise(lesson.get("programme_type")) != normalise(
         programme_type
     ):
         continue
 
-    # The students sheet stores cohort_code in its cohort column.
-    # Support the old learning_assignments header temporarily.
-    assigned_cohort = clean(
-        assignment.get("cohort_code")
-        or assignment.get("cohort")
-    )
-
-    if normalise(assigned_cohort) != normalise(cohort_code):
-        continue
-
-    content_id = clean(assignment.get("content_id"))
-    lesson = content_by_id.get(content_id)
-
-    if not lesson:
-        continue
-
+    # Only show published lessons.
     if not is_true(lesson.get("is_published")):
         continue
 
+    # Respect the lesson release date.
     release_date = parse_release_date(
         lesson.get("release_date")
     )
 
-    # If a release date is supplied, wait until that date.
     if release_date and release_date > today:
         continue
 
@@ -308,8 +278,8 @@ st.divider()
 if not accessible_lessons:
 
     st.info(
-        "There are no published lessons available for your "
-        "school, programme and cohort yet. Please check again later."
+        "There are no published lessons currently available "
+        "for your school and programme. Please check again later."
     )
 
 else:
@@ -323,7 +293,7 @@ else:
 
     weeks = list(lessons_by_week.keys())
 
-        # ==================================================
+    # ==================================================
     # WEEKLY PROGRESS OVERVIEW
     # ==================================================
 

@@ -4,7 +4,7 @@ import pandas as pd
 import uuid
 import re
 
-from datetime import timedelta
+from datetime import timedelta, date
 from utils.data import load_students, load_events, load_school_records, load_staff_records
 from utils.sheets import get_sheets
 
@@ -2250,6 +2250,1044 @@ else:
                 f"**Student category:** "
                 f"{current_category.title() or 'Missing'}"
             )
+
+
+
+
+# --------------------------------------------------
+# LEARNING CONTENT MANAGEMENT
+# --------------------------------------------------
+
+st.divider()
+st.header("📚 Learning Content Management")
+
+learning_content_sheet = sheets["learning_content"]
+
+LEARNING_CONTENT_HEADERS = [
+    "content_id",
+    "title",
+    "description",
+    "programme_type",
+    "week",
+    "youtube_video_id",
+    "sequence",
+    "duration_minutes",
+    "release_date",
+    "is_published",
+    "created_at",
+    "created_by",
+]
+
+
+def learning_text(value):
+    """Normalise a worksheet value for comparison and display."""
+    if pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def learning_bool(value):
+    return learning_text(value).casefold() in {
+        "true", "1", "yes", "published"
+    }
+
+
+def extract_youtube_id(value):
+    """Accept a YouTube video ID or a supported YouTube URL."""
+    value = str(value).strip()
+
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", value):
+        return value
+
+    patterns = [
+        r"(?:youtube\.com/watch\?v=)([A-Za-z0-9_-]{11})",
+        r"(?:youtu\.be/)([A-Za-z0-9_-]{11})",
+        r"(?:youtube\.com/embed/)([A-Za-z0-9_-]{11})",
+        r"(?:youtube\.com/shorts/)([A-Za-z0-9_-]{11})",
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, value)
+        if match:
+            return match.group(1)
+
+    return None
+
+
+try:
+    # Validate the worksheet before displaying management controls.
+    validate_sheet_headers(
+        learning_content_sheet,
+        LEARNING_CONTENT_HEADERS,
+        "learning_content",
+    )
+
+    learning_content_records = (
+        learning_content_sheet.get_all_records(default_blank="")
+    )
+
+    learning_content_df = pd.DataFrame(
+        learning_content_records,
+        columns=LEARNING_CONTENT_HEADERS,
+    )
+
+    st.caption(
+        "Create and manage video lessons available through "
+        "the Student Learning Centre."
+    )
+
+    # --------------------------------------------------
+    # CONTENT SUMMARY
+    # --------------------------------------------------
+
+    total_content = len(learning_content_df)
+
+    published_content = sum(
+        learning_bool(row.get("is_published"))
+        for row in learning_content_records
+    )
+
+    draft_content = total_content - published_content
+
+    summary1, summary2, summary3 = st.columns(3)
+
+    summary1.metric("Total Lessons", total_content)
+    summary2.metric("Published", published_content)
+    summary3.metric("Unpublished", draft_content)
+
+    st.divider()
+
+    # --------------------------------------------------
+    # ADD AND EDIT CONTENT
+    # --------------------------------------------------
+
+    add_tab, edit_tab = st.tabs([
+        "➕ Add New Lesson",
+        "✏️ Edit Existing Lesson",
+    ])
+
+    # ==================================================
+    # ADD NEW LESSON
+    # ==================================================
+
+    with add_tab:
+
+        with st.form("admin_add_learning_content_form"):
+
+            new_title = st.text_input(
+                "Lesson Title",
+                placeholder="e.g. Welcome & Introduction",
+            )
+
+            new_description = st.text_area(
+                "Lesson Description",
+                placeholder="Briefly describe what learners will cover.",
+            )
+
+            new_programme = st.selectbox(
+                "Programme",
+                ["Foundations", "Professional"],
+            )
+
+            new_week = st.text_input(
+                "Week",
+                placeholder="e.g. Week 1",
+            )
+
+            new_video_input = st.text_input(
+                "YouTube Video URL or ID",
+                placeholder="Paste the YouTube link or video ID",
+            )
+
+            add_col1, add_col2 = st.columns(2)
+
+            with add_col1:
+                new_sequence = st.number_input(
+                    "Lesson Sequence",
+                    min_value=1,
+                    value=1,
+                    step=1,
+                )
+
+            with add_col2:
+                new_duration = st.number_input(
+                    "Duration (minutes)",
+                    min_value=0,
+                    value=0,
+                    step=1,
+                )
+
+            has_release_date = st.checkbox(
+                "Set a future release date",
+                value=False,
+            )
+
+            new_release_date = None
+
+            if has_release_date:
+                new_release_date = st.date_input(
+                    "Release Date",
+                    value=now_lagos().date(),
+                    min_value=now_lagos().date(),
+                )
+
+            publish_new_lesson = st.checkbox(
+                "Publish this lesson immediately",
+                value=False,
+            )
+
+            add_lesson = st.form_submit_button(
+                "Save New Lesson",
+                use_container_width=True,
+            )
+
+        if add_lesson:
+
+            clean_title = new_title.strip()
+            clean_week = new_week.strip()
+            video_id = extract_youtube_id(new_video_input)
+
+            if not clean_title:
+                st.error("Enter a lesson title.")
+
+            elif not clean_week:
+                st.error("Enter the week for this lesson.")
+
+            elif not video_id:
+                st.error(
+                    "Enter a valid YouTube video URL or "
+                    "an 11-character YouTube video ID."
+                )
+
+            else:
+                existing_ids = {
+                    learning_text(row.get("content_id"))
+                    for row in learning_content_records
+                }
+
+                new_content_id = (
+                    "LC-" + uuid.uuid4().hex[:12].upper()
+                )
+
+                while new_content_id in existing_ids:
+                    new_content_id = (
+                        "LC-" + uuid.uuid4().hex[:12].upper()
+                    )
+
+                new_lesson = {
+                    "content_id": new_content_id,
+                    "title": clean_title,
+                    "description": new_description.strip(),
+                    "programme_type": new_programme,
+                    "week": clean_week,
+                    "youtube_video_id": video_id,
+                    "sequence": int(new_sequence),
+                    "duration_minutes": int(new_duration),
+                    "release_date": (
+                        new_release_date.isoformat()
+                        if new_release_date else ""
+                    ),
+                    "is_published": (
+                        "TRUE" if publish_new_lesson else "FALSE"
+                    ),
+                    "created_at": now_lagos().isoformat(),
+                    "created_by": "SAES Admin",
+                }
+
+                new_row = [
+                    new_lesson.get(header, "")
+                    for header in LEARNING_CONTENT_HEADERS
+                ]
+
+                try:
+                    learning_content_sheet.append_row(
+                        new_row,
+                        value_input_option="RAW",
+                    )
+
+                    st.success(
+                        f"Lesson '{clean_title}' saved successfully. "
+                        f"Content ID: {new_content_id}"
+                    )
+
+                    st.rerun()
+
+                except Exception as exc:
+                    st.error("Could not save the new lesson.")
+                    print(f"SAES learning content error: {exc}")
+
+    # ==================================================
+    # EDIT EXISTING LESSON
+    # ==================================================
+
+    with edit_tab:
+
+        if learning_content_df.empty:
+
+            st.info("There are no learning materials to edit yet.")
+
+        else:
+
+            content_options = {}
+
+            for _, row in learning_content_df.iterrows():
+
+                content_id = learning_text(row.get("content_id"))
+                title = learning_text(row.get("title"))
+
+                if content_id:
+                    label = f"{title} — {content_id}"
+                    content_options[label] = content_id
+
+            if content_options:
+
+                selected_content_label = st.selectbox(
+                    "Select a lesson",
+                    list(content_options.keys()),
+                    key="admin_learning_content_selection",
+                )
+
+                selected_content_id = content_options[
+                    selected_content_label
+                ]
+
+                selected_content_rows = learning_content_df[
+                    learning_content_df["content_id"]
+                    .astype(str)
+                    .str.strip()
+                    == selected_content_id
+                ]
+
+                if len(selected_content_rows) != 1:
+
+                    st.error(
+                        "The selected content ID is missing or duplicated."
+                    )
+
+                else:
+
+                    selected_lesson = selected_content_rows.iloc[0]
+
+                    current_title = learning_text(
+                        selected_lesson["title"]
+                    )
+
+                    current_description = learning_text(
+                        selected_lesson["description"]
+                    )
+
+                    current_programme = learning_text(
+                        selected_lesson["programme_type"]
+                    ).title()
+
+                    current_week = learning_text(
+                        selected_lesson["week"]
+                    )
+
+                    current_video_id = learning_text(
+                        selected_lesson["youtube_video_id"]
+                    )
+
+                    current_sequence = pd.to_numeric(
+                        selected_lesson["sequence"],
+                        errors="coerce",
+                    )
+
+                    current_duration = pd.to_numeric(
+                        selected_lesson["duration_minutes"],
+                        errors="coerce",
+                    )
+
+                    current_sequence = (
+                        max(1, int(current_sequence))
+                        if pd.notna(current_sequence) else 1
+                    )
+
+                    current_duration = (
+                        max(0, int(current_duration))
+                        if pd.notna(current_duration) else 0
+                    )
+
+                    current_release_date = learning_text(
+                        selected_lesson["release_date"]
+                    )
+
+                    parsed_release_date = None
+
+                    if current_release_date:
+                        try:
+                            parsed_release_date = (
+                                pd.to_datetime(
+                                    current_release_date
+                                ).date()
+                            )
+                        except (ValueError, TypeError):
+                            parsed_release_date = None
+
+                    current_published = learning_bool(
+                        selected_lesson["is_published"]
+                    )
+
+                    st.caption(
+                        f"Content ID: {selected_content_id}"
+                    )
+
+                    with st.form("admin_edit_learning_content_form"):
+
+                        edited_title = st.text_input(
+                            "Lesson Title",
+                            value=current_title,
+                        )
+
+                        edited_description = st.text_area(
+                            "Lesson Description",
+                            value=current_description,
+                        )
+
+                        programme_options = [
+                            "Foundations",
+                            "Professional",
+                        ]
+
+                        if current_programme not in programme_options:
+                            programme_options.append(current_programme)
+
+                        edited_programme = st.selectbox(
+                            "Programme",
+                            programme_options,
+                            index=programme_options.index(
+                                current_programme
+                            ),
+                        )
+
+                        edited_week = st.text_input(
+                            "Week",
+                            value=current_week,
+                        )
+
+                        edited_video_input = st.text_input(
+                            "YouTube Video URL or ID",
+                            value=current_video_id,
+                        )
+
+                        edit_col1, edit_col2 = st.columns(2)
+
+                        with edit_col1:
+                            edited_sequence = st.number_input(
+                                "Lesson Sequence",
+                                min_value=1,
+                                value=current_sequence,
+                                step=1,
+                            )
+
+                        with edit_col2:
+                            edited_duration = st.number_input(
+                                "Duration (minutes)",
+                                min_value=0,
+                                value=current_duration,
+                                step=1,
+                            )
+
+                        has_edited_release_date = st.checkbox(
+                            "Set a release date",
+                            value=bool(current_release_date),
+                        )
+
+                        edited_release_date = None
+
+                        if has_edited_release_date:
+                            edited_release_date = st.date_input(
+                                "Release Date",
+                                value=(
+                                    parsed_release_date
+                                    or now_lagos().date()
+                                ),
+                            )
+
+                        edited_published = st.checkbox(
+                            "Published",
+                            value=current_published,
+                        )
+
+                        save_content_changes = st.form_submit_button(
+                            "Save Lesson Changes",
+                            use_container_width=True,
+                        )
+
+                    if save_content_changes:
+
+                        clean_title = edited_title.strip()
+                        clean_week = edited_week.strip()
+                        edited_video_id = extract_youtube_id(
+                            edited_video_input
+                        )
+
+                        if not clean_title:
+                            st.error("Lesson title cannot be empty.")
+
+                        elif not clean_week:
+                            st.error("Week cannot be empty.")
+
+                        elif not edited_video_id:
+                            st.error(
+                                "Enter a valid YouTube video URL or ID."
+                            )
+
+                        else:
+
+                            updates = {
+                                "title": clean_title,
+                                "description": edited_description.strip(),
+                                "programme_type": edited_programme,
+                                "week": clean_week,
+                                "youtube_video_id": edited_video_id,
+                                "sequence": int(edited_sequence),
+                                "duration_minutes": int(edited_duration),
+                                "release_date": (
+                                    edited_release_date.isoformat()
+                                    if edited_release_date else ""
+                                ),
+                                "is_published": (
+                                    "TRUE" if edited_published else "FALSE"
+                                ),
+                            }
+
+                            try:
+                                update_record_by_id(
+                                    learning_content_sheet,
+                                    "content_id",
+                                    selected_content_id,
+                                    updates,
+                                    "learning_content",
+                                )
+
+                                st.success(
+                                    "Lesson details updated successfully."
+                                )
+
+                                st.rerun()
+
+                            except Exception as exc:
+                                st.error(
+                                    "Could not update the lesson."
+                                )
+                                print(
+                                    f"SAES learning content update error: {exc}"
+                                )
+
+    # --------------------------------------------------
+    # CURRENT CONTENT LIBRARY
+    # --------------------------------------------------
+
+    st.divider()
+    st.subheader("📖 Learning Content Library")
+
+    if learning_content_df.empty:
+
+        st.info("No lessons have been added yet.")
+
+    else:
+
+        display_content = learning_content_df[
+            [
+                "content_id",
+                "title",
+                "programme_type",
+                "week",
+                "sequence",
+                "duration_minutes",
+                "release_date",
+                "is_published",
+            ]
+        ].copy()
+
+        display_content["is_published"] = (
+            display_content["is_published"]
+            .apply(
+                lambda value: (
+                    "Published" if learning_bool(value)
+                    else "Unpublished"
+                )
+            )
+        )
+
+        st.dataframe(
+            display_content,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+except Exception as exc:
+
+    st.error(
+        "Learning Content Management is unavailable. "
+        "Check the learning_content worksheet headers "
+        "and permissions."
+    )
+
+    print(f"SAES learning content manager error: {exc}")
+
+
+
+
+# --------------------------------------------------
+# LEARNING ASSIGNMENT MANAGEMENT
+# --------------------------------------------------
+
+st.divider()
+st.header("🗂️ Learning Assignment Management")
+
+learning_assignment_sheet = sheets["learning_assignments"]
+cohorts_sheet = sheets["cohorts"]
+students_sheet = sheets["students"]
+
+LEARNING_ASSIGNMENT_HEADERS = [
+    "assignment_id",
+    "content_id",
+    "school_id",
+    "programme_type",
+    "cohort_code",
+    "is_active",
+    "assigned_at",
+    "assigned_by",
+]
+
+try:
+    # Validate required worksheet headers.
+    assignment_headers = learning_assignment_sheet.row_values(1)
+    missing_assignment_headers = [
+        header for header in LEARNING_ASSIGNMENT_HEADERS
+        if header not in assignment_headers
+    ]
+
+    if missing_assignment_headers:
+        st.error(
+            "The learning_assignments worksheet is missing these headers: "
+            + ", ".join(missing_assignment_headers)
+        )
+    else:
+        assignment_records = (
+            learning_assignment_sheet.get_all_records(default_blank="")
+        )
+
+        assignment_df = pd.DataFrame(
+            assignment_records,
+            columns=LEARNING_ASSIGNMENT_HEADERS,
+        )
+
+        # --------------------------------------------------
+        # BUILD SCHOOL AND COHORT OPTIONS
+        # --------------------------------------------------
+
+        student_records_for_options = students_sheet.get_all_records(
+            default_blank=""
+        )
+
+        school_options = sorted({
+            learning_text(row.get("school"))
+            for row in student_records_for_options
+            if learning_text(row.get("school"))
+        } | {
+            learning_text(row.get("school_id"))
+            for row in assignment_records
+            if learning_text(row.get("school_id"))
+        })
+
+        cohort_records_for_options = cohorts_sheet.get_all_records(
+            default_blank=""
+        )
+
+        cohort_options = sorted({
+            learning_text(row.get("cohort_code"))
+            for row in cohort_records_for_options
+            if learning_text(row.get("cohort_code"))
+        } | {
+            learning_text(row.get("cohort"))
+            for row in student_records_for_options
+            if learning_text(row.get("cohort"))
+        } | {
+            learning_text(row.get("cohort_code"))
+            for row in assignment_records
+            if learning_text(row.get("cohort_code"))
+        })
+
+        # --------------------------------------------------
+        # ASSIGNMENT SUMMARY
+        # --------------------------------------------------
+
+        active_assignments = sum(
+            learning_bool(row.get("is_active"))
+            for row in assignment_records
+        )
+
+        inactive_assignments = len(assignment_records) - active_assignments
+
+        metric1, metric2, metric3 = st.columns(3)
+        metric1.metric("Total Assignments", len(assignment_records))
+        metric2.metric("Active Assignments", active_assignments)
+        metric3.metric("Inactive Assignments", inactive_assignments)
+
+        st.caption(
+            "Assign published learning content to a school and cohort. "
+            "Students see lessons that match their school, programme and cohort."
+        )
+
+        st.divider()
+
+        # --------------------------------------------------
+        # CREATE ASSIGNMENT
+        # --------------------------------------------------
+
+        st.subheader("➕ Assign Learning Content")
+
+        available_lessons = [
+            row for row in learning_content_records
+            if learning_text(row.get("content_id"))
+        ]
+
+        if not available_lessons:
+            st.info("Add learning content before creating assignments.")
+
+        elif not school_options:
+            st.warning(
+                "No school codes were found in the students or "
+                "learning assignments worksheets."
+            )
+
+        elif not cohort_options:
+            st.warning(
+                "No cohort codes were found. Add a cohort before "
+                "creating learning assignments."
+            )
+
+        else:
+            lesson_options = {
+                (
+                    f"{learning_text(row.get('title'))} "
+                    f"— {learning_text(row.get('content_id'))}"
+                ): row
+                for row in available_lessons
+            }
+
+            with st.form("admin_create_learning_assignment_form"):
+
+                selected_lesson_label = st.selectbox(
+                    "Learning Content",
+                    list(lesson_options.keys()),
+                )
+
+                selected_lesson_for_assignment = lesson_options[
+                    selected_lesson_label
+                ]
+
+                selected_assignment_programme = learning_text(
+                    selected_lesson_for_assignment.get("programme_type")
+                )
+
+                st.info(
+                    f"Programme: {selected_assignment_programme}"
+                )
+
+                selected_school = st.selectbox(
+                    "School",
+                    school_options,
+                )
+
+                selected_cohort = st.selectbox(
+                    "Cohort",
+                    cohort_options,
+                )
+
+                create_assignment = st.form_submit_button(
+                    "Create Learning Assignment",
+                    use_container_width=True,
+                )
+
+            if create_assignment:
+
+                selected_content_id = learning_text(
+                    selected_lesson_for_assignment.get("content_id")
+                )
+
+                if not selected_assignment_programme:
+                    st.error(
+                        "The selected lesson has no programme type. "
+                        "Update the lesson before assigning it."
+                    )
+
+                else:
+                    matching_assignments = [
+                        row for row in assignment_records
+                        if (
+                            learning_text(row.get("content_id"))
+                            == selected_content_id
+                            and learning_text(row.get("school_id"))
+                            == selected_school
+                            and learning_text(row.get("programme_type"))
+                            == selected_assignment_programme
+                            and learning_text(row.get("cohort_code"))
+                            == selected_cohort
+                        )
+                    ]
+
+                    if matching_assignments:
+                        existing_assignment = matching_assignments[0]
+                        existing_assignment_id = learning_text(
+                            existing_assignment.get("assignment_id")
+                        )
+
+                        if learning_bool(
+                            existing_assignment.get("is_active")
+                        ):
+                            st.warning(
+                                "This lesson is already assigned to "
+                                "that school and cohort."
+                            )
+
+                        elif existing_assignment_id:
+                            try:
+                                update_record_by_id(
+                                    learning_assignment_sheet,
+                                    "assignment_id",
+                                    existing_assignment_id,
+                                    {"is_active": "TRUE"},
+                                    "learning_assignments",
+                                )
+
+                                st.success(
+                                    "The existing assignment has been reactivated."
+                                )
+                                st.rerun()
+
+                            except Exception as exc:
+                                st.error(
+                                    "Could not reactivate the existing assignment."
+                                )
+                                print(
+                                    f"SAES assignment reactivation error: {exc}"
+                                )
+
+                    else:
+                        new_assignment_id = (
+                            "LA-" + uuid.uuid4().hex[:12].upper()
+                        )
+
+                        existing_assignment_ids = {
+                            learning_text(row.get("assignment_id"))
+                            for row in assignment_records
+                        }
+
+                        while new_assignment_id in existing_assignment_ids:
+                            new_assignment_id = (
+                                "LA-" + uuid.uuid4().hex[:12].upper()
+                            )
+
+                        assigned_by = (
+                            st.session_state.get("user_email")
+                            or st.session_state.get("user_id")
+                            or "SAES Admin"
+                        )
+
+                        new_assignment = {
+                            "assignment_id": new_assignment_id,
+                            "content_id": selected_content_id,
+                            "school_id": selected_school,
+                            "programme_type": selected_assignment_programme,
+                            "cohort_code": selected_cohort,
+                            "is_active": "TRUE",
+                            "assigned_at": now_lagos().isoformat(),
+                            "assigned_by": assigned_by,
+                        }
+
+                        new_assignment_row = [
+                            new_assignment.get(header, "")
+                            for header in LEARNING_ASSIGNMENT_HEADERS
+                        ]
+
+                        try:
+                            learning_assignment_sheet.append_row(
+                                new_assignment_row,
+                                value_input_option="RAW",
+                            )
+
+                            st.success(
+                                "Learning assignment created successfully. "
+                                f"Assignment ID: {new_assignment_id}"
+                            )
+                            st.rerun()
+
+                        except Exception as exc:
+                            st.error("Could not create the learning assignment.")
+                            print(
+                                f"SAES assignment creation error: {exc}"
+                            )
+
+        st.divider()
+
+        # --------------------------------------------------
+        # MANAGE EXISTING ASSIGNMENTS
+        # --------------------------------------------------
+
+        st.subheader("✏️ Manage Existing Assignments")
+
+        if not assignment_records:
+            st.info("No learning assignments have been created yet.")
+
+        else:
+            assignment_labels = {}
+
+            for row in assignment_records:
+                assignment_id = learning_text(
+                    row.get("assignment_id")
+                )
+                content_id = learning_text(row.get("content_id"))
+
+                lesson_title = next(
+                    (
+                        learning_text(content.get("title"))
+                        for content in learning_content_records
+                        if learning_text(content.get("content_id"))
+                        == content_id
+                    ),
+                    "Unknown lesson",
+                )
+
+                school = learning_text(row.get("school_id"))
+                cohort = learning_text(row.get("cohort_code"))
+                status = (
+                    "Active"
+                    if learning_bool(row.get("is_active"))
+                    else "Inactive"
+                )
+
+                if assignment_id:
+                    assignment_labels[
+                        f"{lesson_title} | {school} | {cohort} | {status} | {assignment_id}"
+                    ] = assignment_id
+
+            if assignment_labels:
+
+                selected_assignment_label = st.selectbox(
+                    "Select an assignment to manage",
+                    list(assignment_labels.keys()),
+                    key="admin_learning_assignment_selection",
+                )
+
+                selected_assignment_id = assignment_labels[
+                    selected_assignment_label
+                ]
+
+                selected_assignment_rows = [
+                    row for row in assignment_records
+                    if learning_text(row.get("assignment_id"))
+                    == selected_assignment_id
+                ]
+
+                if len(selected_assignment_rows) == 1:
+
+                    selected_assignment = selected_assignment_rows[0]
+
+                    current_assignment_active = learning_bool(
+                        selected_assignment.get("is_active")
+                    )
+
+                    st.caption(
+                        f"Assignment ID: {selected_assignment_id}"
+                    )
+
+                    with st.form("admin_edit_learning_assignment_form"):
+
+                        edited_assignment_active = st.checkbox(
+                            "Assignment is active",
+                            value=current_assignment_active,
+                        )
+
+                        save_assignment_changes = st.form_submit_button(
+                            "Save Assignment Status",
+                            use_container_width=True,
+                        )
+
+                    if save_assignment_changes:
+
+                        try:
+                            update_record_by_id(
+                                learning_assignment_sheet,
+                                "assignment_id",
+                                selected_assignment_id,
+                                {
+                                    "is_active": (
+                                        "TRUE"
+                                        if edited_assignment_active
+                                        else "FALSE"
+                                    )
+                                },
+                                "learning_assignments",
+                            )
+
+                            st.success(
+                                "Learning assignment status updated."
+                            )
+                            st.rerun()
+
+                        except Exception as exc:
+                            st.error(
+                                "Could not update the assignment status."
+                            )
+                            print(
+                                f"SAES assignment update error: {exc}"
+                            )
+
+                else:
+                    st.error(
+                        "The selected assignment ID is missing or duplicated."
+                    )
+
+        # --------------------------------------------------
+        # ASSIGNMENT REGISTER
+        # --------------------------------------------------
+
+        st.divider()
+        st.subheader("📋 Learning Assignment Register")
+
+        if assignment_df.empty:
+            st.info("No assignments to display.")
+
+        else:
+            display_assignments = assignment_df.copy()
+
+            display_assignments["status"] = (
+                display_assignments["is_active"].apply(
+                    lambda value: (
+                        "Active" if learning_bool(value) else "Inactive"
+                    )
+                )
+            )
+
+            display_assignments = display_assignments[
+                [
+                    "assignment_id",
+                    "content_id",
+                    "school_id",
+                    "programme_type",
+                    "cohort_code",
+                    "status",
+                    "assigned_at",
+                ]
+            ]
+
+            st.dataframe(
+                display_assignments,
+                use_container_width=True,
+                hide_index=True,
+            )
+
+except Exception as exc:
+    st.error(
+        "Learning Assignment Management is unavailable. "
+        "Check the learning_assignments, cohorts and students worksheets."
+    )
+    print(f"SAES learning assignment manager error: {exc}")
+
 
 
 # --------------------------------------------------

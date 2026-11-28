@@ -21,7 +21,7 @@ st.set_page_config(
 # CONFIGURATION
 # --------------------------------------------------
 
-SCHOOLS = ["DAT", "DEV", "DSN", "CYB"]
+SCHOOLS = ["DATA SCHOOL", "DEV SCHOOL", "DESIGN SCHOOL", "CYBER SCHOOL"]
 
 COHORT_HEADERS = [
     "cohort_id",
@@ -45,9 +45,18 @@ STUDENT_HEADERS = [
     "name",
     "email_address",
     "school",
+    "school_id",
     "cohort",
     "created_at",
     "student_source",
+]
+
+SCHOOL_HEADERS = [
+    "school_id",
+    "school_name",
+    "status",
+    "created_at",
+    "updated_at",
 ]
 
 ACCOUNT_HEADERS = [
@@ -83,11 +92,21 @@ def is_valid_email(email):
     )
 
 
-def generate_student_id(df, prefix):
-    """Generate the next sequential ID for a school."""
+def generate_student_id(df, school):
+    """Generate the next sequential ID using a 3-letter school prefix."""
+
+    # Generate a 3-letter prefix from the school name.
+    school_prefix = re.sub(
+        r"[^A-Z]",
+        "",
+        str(school).strip().upper()
+    )[:3]
+
+    if not school_prefix:
+        school_prefix = "STU"
 
     if df.empty or "student_id" not in df.columns:
-        return f"{prefix}-001"
+        return f"{school_prefix}-001"
 
     ids = (
         df["student_id"]
@@ -96,7 +115,7 @@ def generate_student_id(df, prefix):
         .str.strip()
     )
 
-    pattern = rf"^{re.escape(prefix)}-(\d+)$"
+    pattern = rf"^{re.escape(school_prefix)}-(\d+)$"
 
     numbers = ids.str.extract(
         pattern,
@@ -104,11 +123,11 @@ def generate_student_id(df, prefix):
     ).dropna()
 
     if numbers.empty:
-        return f"{prefix}-001"
+        return f"{school_prefix}-001"
 
     next_number = numbers.astype(int).max() + 1
 
-    return f"{prefix}-{next_number:03d}"
+    return f"{school_prefix}-{next_number:03d}"
 
 
 def generate_user_id(existing_user_ids):
@@ -153,10 +172,13 @@ try:
     students_sheet = sheets["students"]
     accounts_sheet = sheets["user_accounts"]
     cohorts_sheet = sheets["cohorts"]
+    schools_sheet = sheets["schools"]
+
 
     student_sheet_headers = students_sheet.row_values(1)
     account_sheet_headers = accounts_sheet.row_values(1)
     cohort_sheet_headers = cohorts_sheet.row_values(1)
+    school_sheet_headers = schools_sheet.row_values(1)
 
     missing_student_headers = get_missing_headers(
         student_sheet_headers,
@@ -171,6 +193,11 @@ try:
     missing_cohort_headers = get_missing_headers(
         cohort_sheet_headers,
         COHORT_HEADERS,
+    )
+
+    missing_school_headers = get_missing_headers(
+        school_sheet_headers,
+        SCHOOL_HEADERS,
     )
 
     if (
@@ -204,6 +231,10 @@ try:
         st.stop()
 
     cohort_records = cohorts_sheet.get_all_records()
+
+    school_records = schools_sheet.get_all_records(
+        default_blank=""
+    )
 
 except Exception as exc:
     st.error(
@@ -387,6 +418,28 @@ if submit:
                         ]
                     )
 
+                    selected_school = next(
+                    (
+                        record for record in school_records
+                        if str(record.get("school_name", "")).strip().casefold()
+                        == str(school).strip().casefold()
+                    ),
+                    None
+                    )
+
+                    school_id = (
+                        str(selected_school.get("school_id", "")).strip()
+                        if selected_school else ""
+                    )
+
+                    if not school_id:
+                        st.error(
+                            "We could not identify the selected school. "
+                            "Please select your school again or contact the Academy Manager."
+                        )
+                        st.stop()
+
+
                     created_at = (
                         pd.Timestamp.now(tz="UTC").isoformat()
                     )
@@ -398,6 +451,7 @@ if submit:
                         "name": name,
                         "email_address": email,
                         "school": school,
+                        "school_id": school_id,
                         "cohort": cohort,
                         "status": "active",
                         "programme_type": "Foundations",

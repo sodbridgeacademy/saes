@@ -46,9 +46,7 @@ def get_sheets():
         "events": sheet.worksheet("events"),
         "logs": sheet.worksheet("engagement_logs"),
         "assignments": sheet.worksheet("assignments"),
-        "assignment_submissions": sheet.worksheet(
-            "assignment_submissions"
-        ),
+        "assignment_submissions": sheet.worksheet("assignment_submissions"),
         "cohorts": sheet.worksheet("cohorts"),
         "staff_invitations": sheet.worksheet("staff_invitations"),
         "schools": sheet.worksheet("schools"),
@@ -56,6 +54,9 @@ def get_sheets():
         "learning_content": sheet.worksheet("learning_content"),
         "learning_assignments": sheet.worksheet("learning_assignments"),
         "lesson_progress": sheet.worksheet("lesson_progress"),
+        "certified_learner_applications": sheet.worksheet("certified_learner_applications"),
+        "social_media_activities": sheet.worksheet("social_media_activities"),
+        "peer_reviews": sheet.worksheet("peer_reviews"),
 
     }
 
