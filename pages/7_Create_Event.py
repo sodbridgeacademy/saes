@@ -537,7 +537,10 @@ if create:
                 for header in headers
             ]
 
-            events_sheet.append_row(row_values)
+            events_sheet.append_row(
+                row_values,
+                value_input_option="USER_ENTERED",
+            )
 
             reload_events()
 
@@ -646,6 +649,7 @@ current_status = normalize(
 
 st.write(f"**Event:** {selected_event.get('event_name', '')}")
 st.write(f"**Event ID:** {selected_id}")
+st.write(f"**Event Type:** {selected_event.get('event_type', '')}")
 st.write(f"**School:** {selected_event.get('school', '')}")
 st.write(f"**Current status:** {current_status}")
 
