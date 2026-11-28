@@ -398,7 +398,7 @@ with st.form("create_event"):
         [
             "DAT",
             "DEV",
-            "DSN",
+            "DES",
             "CYB",
             "TCD",
             "CHKIN",
